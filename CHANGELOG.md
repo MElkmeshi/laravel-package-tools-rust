@@ -1,7 +1,7 @@
 # Changelog
 
-All notable changes to `{{crate_name}}` will be documented in this file.
+All notable changes to `spatie-laravel-package-tools` will be documented in this file.
 
 ## Unreleased
 
-- Initial development.
+- Add a native package provider builder and explicit installation steps.

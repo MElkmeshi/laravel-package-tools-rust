@@ -1,19 +1,35 @@
 [package]
-name = {{crate_name_quoted}}
+name = "spatie-laravel-package-tools"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
-authors = [{{author_quoted}}]
-description = {{description_quoted}}
+rust-version = "1.99"
+authors = ["Freek Van der Herten <freek@spatie.be>"]
+description = "Tools for creating Laravel packages"
 license = "MIT"
-repository = "https://github.com/{{owner}}/{{repository}}"
-documentation = "https://docs.rs/{{crate_name}}"
+repository = "https://github.com/spatie/laravel-package-tools-rust"
+documentation = "https://github.com/spatie/laravel-package-tools-rust/tree/main/docs"
 readme = "README.md"
 keywords = ["spatie"]
 categories = ["development-tools"]
-include = ["/src/", "/tests/*.rs", "/build.rs", "/docs/", "/README.md", "/LICENSE.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/Cargo.lock"]
+publish = false
+include = ["/src/", "/tests/", "/build.rs", "/docs/", "/README.md", "/LICENSE.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/Cargo.lock"]
+
+[lib]
+name = "spatie_package_tools"
 
 [dependencies]
+laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false }
+
+[features]
+default = []
+database = ["laravel/database"]
+sqlite = ["database", "laravel/database-sqlite"]
+
+[dev-dependencies]
+laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false, features = ["database-sqlite", "minijinja"] }
+clap = { version = "4", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tempfile = "3"
 
 [lints.rust]
 unsafe_code = "forbid"
