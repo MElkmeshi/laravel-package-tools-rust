@@ -1,6 +1,6 @@
 ---
 title: v1
-slogan: {{description_quoted}}
-githubUrl: https://github.com/{{owner}}/{{repository}}
+slogan: "Tools for creating Laravel packages"
+githubUrl: https://github.com/spatie/laravel-package-tools-rust
 branch: main
 ---
