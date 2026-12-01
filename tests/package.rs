@@ -5,7 +5,7 @@ use laravel::{
     config::Env,
     console::{Console, clap},
     container::Inject,
-    testing::MakesConsoleRequests,
+    testing::{MakesConsoleRequests, MakesHttpRequests},
 };
 use spatie_package_tools::{InstallCommand, Package};
 use std::sync::{Arc, Mutex};
@@ -26,7 +26,7 @@ impl Inspect {
 }
 
 #[tokio::test]
-async fn application_overrides_defaults_and_lazy_services_see_final_config() {
+async fn it_uses_application_config_when_resolving_a_package_service() {
     let app = Application::configure()
         .replace_env(Env::default())
         .with_providers(|providers| {
@@ -53,8 +53,11 @@ async fn application_overrides_defaults_and_lazy_services_see_final_config() {
         .await
         .assert_successful()
         .assert_output_contains("application");
+}
 
-    let overridden = Application::configure()
+#[tokio::test]
+async fn it_allows_the_application_to_replace_package_services() {
+    let app = Application::configure()
         .replace_env(Env::default())
         .with_providers(|providers| {
             providers.add(
@@ -69,15 +72,14 @@ async fn application_overrides_defaults_and_lazy_services_see_final_config() {
             app.instance(Service("application binding"));
         })
         .create();
-    overridden
-        .command("package:inspect")
+    app.command("package:inspect")
         .await
         .assert_successful()
         .assert_output_contains("application binding");
 }
 
 #[tokio::test]
-async fn config_reads_environment_and_repeated_boot_hooks_run_before_application_boot() {
+async fn it_reads_environment_config_and_boots_hooks_in_order() {
     let events = Arc::new(Mutex::new(Vec::new()));
     let first = Arc::clone(&events);
     let second = Arc::clone(&events);
@@ -118,7 +120,7 @@ async fn config_reads_environment_and_repeated_boot_hooks_run_before_application
 }
 
 #[tokio::test]
-async fn boot_error_prevents_later_hooks_and_commands() {
+async fn it_stops_booting_and_reports_the_first_error() {
     let app = Application::configure()
         .replace_env(Env::default())
         .with_providers(|providers| {
@@ -136,7 +138,7 @@ async fn boot_error_prevents_later_hooks_and_commands() {
 }
 
 #[tokio::test]
-async fn routes_accumulate_and_views_allow_application_overrides() -> laravel::Result<()> {
+async fn it_registers_routes_from_final_config_and_renders_embedded_views() -> laravel::Result<()> {
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_providers(|providers| {
@@ -157,12 +159,16 @@ async fn routes_accumulate_and_views_allow_application_overrides() -> laravel::R
                     }),
             );
         })
+        .with_config(|config, _| {
+            config.set(Options("/application"));
+        })
         .create();
-    app.command("route:list")
+    app.get("/application")
         .await
-        .assert_successful()
-        .assert_output_contains("from-config")
-        .assert_output_contains("second");
+        .assert_ok()
+        .assert_see("package");
+    app.get("/second").await.assert_ok().assert_see("second");
+    app.get("/from-config").await.assert_not_found();
     app.scope(async || {
         let html = laravel::view::view(
             "package::greeting",
@@ -173,8 +179,12 @@ async fn routes_accumulate_and_views_allow_application_overrides() -> laravel::R
         Ok::<_, laravel::Error>(())
     })
     .await?;
+    Ok(())
+}
 
-    let overridden = Application::configure()
+#[tokio::test]
+async fn it_allows_the_application_to_replace_package_views() -> laravel::Result<()> {
+    let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_providers(|providers| {
             providers
@@ -184,17 +194,16 @@ async fn routes_accumulate_and_views_allow_application_overrides() -> laravel::R
             views.namespace("package", laravel::embed!("tests/overrides"));
         })
         .create();
-    overridden
-        .scope(async || {
-            let html = laravel::view::view(
-                "package::greeting",
-                laravel::view::data! { name => "Spatie" },
-            )
-            .render()?;
-            assert_eq!(html.to_string().trim(), "Override Spatie");
-            Ok(())
-        })
-        .await
+    app.scope(async || {
+        let html = laravel::view::view(
+            "package::greeting",
+            laravel::view::data! { name => "Spatie" },
+        )
+        .render()?;
+        assert_eq!(html.to_string().trim(), "Override Spatie");
+        Ok(())
+    })
+    .await
 }
 
 #[derive(clap::Parser)]
@@ -235,7 +244,7 @@ impl Install {
 }
 
 #[tokio::test]
-async fn installer_is_explicit_ordered_and_stops_on_error() {
+async fn it_runs_install_steps_only_on_command_and_stops_on_error() {
     let app = Application::configure()
         .replace_env(Env::default())
         .with_providers(|providers| {
@@ -263,7 +272,7 @@ async fn installer_is_explicit_ordered_and_stops_on_error() {
 
 #[cfg(feature = "database")]
 #[tokio::test]
-async fn embedded_migrations_only_execute_when_requested_and_run_once() -> laravel::Result<()> {
+async fn it_runs_embedded_migrations_only_when_requested_and_only_once() -> laravel::Result<()> {
     let directory = tempfile::tempdir()?;
     let url = format!(
         "sqlite://{}?mode=rwc",

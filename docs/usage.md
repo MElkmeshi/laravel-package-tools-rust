@@ -32,16 +32,68 @@ let app = laravel::Application::configure()
 assert!(!app.config().section::<Options>().enabled);
 ```
 
-Use `.config(|config, env| { ... })` for environment-dependent defaults. Each call adds a config hook; later values of the same type replace earlier ones. There is no configuration file to publish.
+- Config sections passed to `.config_defaults(...)` must implement `Clone + Send + Sync + 'static`.
+- Each call adds a config hook. Later values of the same type replace earlier ones.
+- The application can override package sections in `with_config` and bindings in `with_services`.
+- There is no configuration file to publish.
+
+Read environment-dependent defaults in `.config(...)`:
+
+```rust
+use spatie_package_tools::Package;
+
+#[derive(Clone)]
+struct Options { enabled: bool }
+
+let provider = Package::new("my-package")
+    .config(|config, env| {
+        config.set(Options { enabled: env.get("PACKAGE_ENABLED").unwrap_or(true) });
+    });
+# let app = laravel::Application::configure()
+#     .replace_env(laravel::config::Env::default())
+#     .with_env("PACKAGE_ENABLED", "false")
+#     .with_providers(|providers| { providers.add(provider); })
+#     .create();
+# assert!(!app.config().section::<Options>().enabled);
+```
 
 ## Commands
 
-Register commands by type with `.command::<YourCommand>()`. Define their names and arguments using the native `#[console::command]` macro and clap. Repeated registrations follow the framework's last-registration-wins behavior.
+- Register commands by type with `.command::<YourCommand>()`.
+- Define names and arguments using the native `#[console::command]` macro and clap.
+- Add `clap = { version = "4", features = ["derive"] }` to the package's dependencies when defining commands.
+- Repeated registrations follow the framework's last-registration-wins behavior.
+
+```rust
+use laravel::console::{Console, clap};
+use spatie_package_tools::Package;
+
+#[derive(clap::Parser)]
+#[command(name = "package:greet")]
+struct Greet { name: String }
+
+#[laravel::console::command]
+impl Greet {
+    async fn handle(self, console: &mut Console) {
+        console.line(format!("Hello {}", self.name));
+    }
+}
+
+let provider = Package::new("my-package").command::<Greet>();
+# use laravel::testing::MakesConsoleRequests;
+# let app = laravel::Application::configure()
+#     .replace_env(laravel::config::Env::default())
+#     .with_providers(|providers| { providers.add(provider); })
+#     .create();
+# tokio::runtime::Runtime::new().unwrap().block_on(async {
+#     app.command("package:greet Rust").await.assert_successful().assert_output_contains("Hello Rust");
+# });
+```
 
 ## Migrations
 
-Enable the `database` feature and select a database driver in your application's `laravel` dependency. Pass `laravel::db::migrations!("migrations")` to `.migrations(...)`. The macro resolves the directory in the calling package and embeds its migrations in the binary.
-
+- Enable the `database` feature and select a driver in your application's `laravel` dependency, or enable `sqlite` for SQLite.
+- Pass `laravel::db::migrations!("migrations")` to `.migrations(...)`. The macro resolves the directory in the calling package and embeds its migrations in the binary.
 - Migrations register with the application in native name order.
 - Registration does not execute SQL.
 - The operator runs the application's `migrate` command explicitly.
@@ -49,7 +101,10 @@ Enable the `database` feature and select a database driver in your application's
 
 ## Views and routes
 
-Pass `laravel::embed!("resources/views")` to `.views("my-package", ...)`. Render with the native name `my-package::view-name`. The application can replace that namespace in `with_views`. Directory sources are also accepted, but relative paths resolve against the application, not the package's source tree.
+- Pass `laravel::embed!("resources/views")` to `.views("my-package", ...)`.
+- Render with the native name `my-package::view-name`.
+- The application can replace that namespace in `with_views`.
+- Directory sources are also accepted, but relative paths resolve against the application, not the package's source tree.
 
 Use the native routing builder inside `.routes(...)`:
 
@@ -60,11 +115,18 @@ let provider = Package::new("status")
     .routes(|routing, _config| {
         routing.api(|route| { route.get("/package-status", || async { "ok" }); });
     });
-# let app = laravel::Application::configure().with_providers(|p| { p.add(provider); }).create();
-# assert!(app.routes().len() >= 1);
+# use laravel::testing::MakesHttpRequests;
+# let app = laravel::Application::configure()
+#     .replace_env(laravel::config::Env::default())
+#     .with_providers(|providers| { providers.add(provider); })
+#     .create();
+# tokio::runtime::Runtime::new().unwrap().block_on(async {
+#     app.get("/api/package-status").await.assert_ok().assert_see("ok");
+# });
 ```
 
-Routes see final configuration. Each routes call adds registrations. Authentication and middleware remain explicit native routing decisions.
+- Routes see final configuration. Each routes call adds registrations.
+- Authentication and middleware remain explicit native routing decisions.
 
 ## Lifecycle hooks
 
@@ -74,5 +136,6 @@ Routes see final configuration. Each routes call adds registrations. Authenticat
 - `.boot(|app| async move { ... })` receives a shared container handle after registration. An error stops startup and later boot hooks.
 - Repeated hooks accumulate in declaration order within each phase, even when builder calls from different phases are interleaved.
 - Resolve dependencies in service factories rather than during registration.
+- Boot hooks and install steps return `laravel::Result<()>`. Package tools propagates the original error without wrapping it, so callers retain the framework's error reporting and downcasting.
 
 See [install commands](install-commands.md) for explicit setup workflows.
