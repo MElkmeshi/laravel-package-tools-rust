@@ -3,7 +3,12 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/spatie/laravel-package-tools-rust/ci.yml?branch=main&style=flat-square)](https://github.com/spatie/laravel-package-tools-rust/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/spatie/laravel-package-tools-rust/blob/main/LICENSE.md)
 
-Define typed configuration defaults, migrations, console commands, views and routes in one native service provider. Add explicit installation steps when a package needs setup.
+Define a package in one native service provider:
+
+- Set typed configuration defaults that the application can override.
+- Register migrations, console commands, namespaced views and routes.
+- Bind services and run asynchronous boot hooks through the native lifecycle.
+- Run explicit installation steps when a package needs setup.
 
 ## Support us
 
@@ -15,11 +20,14 @@ We highly appreciate you sending us a postcard from your hometown, mentioning wh
 
 ## Installation
 
-Requires Rust 1.99 and `laravel-rust` 0.1.0. This crate is private and is not published to crates.io. Use an authenticated Git dependency, pinned to a reviewed commit:
+- Requires Rust 1.99 and `laravel-rust` 0.1.0.
+- This crate is not published to crates.io.
+- Use a Git dependency pinned to a reviewed commit. Commit `Cargo.lock` too.
 
 ```toml
 [dependencies]
-spatie-laravel-package-tools = { git = "https://github.com/spatie/laravel-package-tools-rust" }
+laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false }
+spatie-laravel-package-tools = { git = "https://github.com/spatie/laravel-package-tools-rust", rev = "f5a00d0986f79b9270a9269739f67baa942b23e1" }
 ```
 
 ## Usage
@@ -27,26 +35,27 @@ spatie-laravel-package-tools = { git = "https://github.com/spatie/laravel-packag
 ```rust
 use laravel::foundation::ServiceProvider;
 use spatie_package_tools::Package;
-# #[derive(Clone, Default)]
-# struct PackageConfig { enabled: bool }
+
+#[derive(Clone, Default)]
+struct PackageConfig { enabled: bool }
 
 fn service_provider() -> impl ServiceProvider {
     Package::new("my-package")
         .config_defaults(PackageConfig::default())
-        .register(|app| {
-            app.singleton(|app| async move {
-                Ok(app.config().section::<PackageConfig>().clone())
-            });
-        })
 }
 
 let app = laravel::Application::configure()
     .with_providers(|providers| { providers.add(service_provider()); })
+    .with_config(|config, _| { config.set(PackageConfig { enabled: true }); })
     .create();
-# assert_eq!(app.providers().names().len(), 1);
+
+assert!(app.config().section::<PackageConfig>().enabled);
 ```
 
-See the [usage guide](https://github.com/spatie/laravel-package-tools-rust/blob/main/docs/usage.md).
+- Add resources with `.command::<C>()`, `.migrations(...)`, `.views(...)` and `.routes(...)`.
+- Add service bindings with `.register(...)` and fallible startup checks with `.boot(...)`.
+- Register explicit setup commands with `.install_command::<C>()` and [`InstallCommand`](https://github.com/spatie/laravel-package-tools-rust/blob/main/docs/install-commands.md).
+- See the [usage guide](https://github.com/spatie/laravel-package-tools-rust/blob/main/docs/usage.md) for examples and feature requirements.
 
 ## Testing
 

@@ -2,12 +2,8 @@ use std::{fmt, future::Future, pin::Pin};
 
 use laravel::console::Console;
 
-type Step = Box<
-    dyn for<'a> FnOnce(
-            &'a mut Console,
-        ) -> Pin<Box<dyn Future<Output = laravel::Result<()>> + Send + 'a>>
-        + Send,
->;
+type StepFuture<'a> = Pin<Box<dyn Future<Output = laravel::Result<()>> + Send + 'a>>;
+type Step = Box<dyn for<'a> FnOnce(&'a mut Console) -> StepFuture<'a> + Send>;
 
 /// An explicit, ordered installation plan run by a package's console command.
 ///
@@ -31,12 +27,7 @@ impl InstallCommand {
     /// Add a named asynchronous step. Use `Box::pin(async move { ... })` in the callback.
     pub fn step<F>(mut self, name: &'static str, step: F) -> Self
     where
-        F: for<'a> FnOnce(
-                &'a mut Console,
-            )
-                -> Pin<Box<dyn Future<Output = laravel::Result<()>> + Send + 'a>>
-            + Send
-            + 'static,
+        F: for<'a> FnOnce(&'a mut Console) -> StepFuture<'a> + Send + 'static,
     {
         self.steps.push((name, Box::new(step)));
         self

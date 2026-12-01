@@ -19,12 +19,12 @@ struct Install;
 impl Install {
     async fn handle(self, console: &mut Console) -> laravel::Result<()> {
         InstallCommand::new("my-package")
-            .step("Check configuration", |console| Box::pin(async move {
-                console.line("Configuration checked");
+            .step("Welcome", |console| Box::pin(async move {
+                console.line("Installing my-package");
                 Ok(())
             }))
-            .step("Prepare services", |_console| Box::pin(async move {
-                tokio::task::yield_now().await;
+            .step("Application", |console| Box::pin(async move {
+                console.line(format!("Application: {}", laravel::config::config().app.name));
                 Ok(())
             }))
             .run(console)
@@ -40,7 +40,7 @@ let app = laravel::Application::configure()
     .create();
 # use laravel::testing::MakesConsoleRequests;
 # let runtime = tokio::runtime::Runtime::new().unwrap();
-# runtime.block_on(async { app.command("my-package:install").await.assert_successful().assert_output_contains("my-package has been installed!"); });
+# runtime.block_on(async { app.command("my-package:install").await.assert_successful().assert_output_contains("Application: Laravel").assert_output_contains("my-package has been installed!"); });
 ```
 
 - Registration and application boot never run installation steps.

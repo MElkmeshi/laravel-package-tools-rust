@@ -1,12 +1,13 @@
 ---
 title: Testing
-weight: 5
+weight: 6
 ---
 
 Run these checks from the package directory:
 
 ```sh
 cargo fmt --all -- --check
+cargo check --locked --no-default-features
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets --all-features
 cargo test --locked --doc --all-features
