@@ -2,11 +2,17 @@
 
 All notable changes to `spatie-laravel-package-tools` will be documented in this file.
 
-## 0.1.5 - Unreleased
+## 0.1.5 - 2026-12-03
 
 - Add `Package::without_migrations()` to skip this package's bundled migrations without disabling its other registrations or changing public configuration structs.
 - Preserve auto-registration by default and registration hook order. Applications opting out own all required schema, including future changes.
 - Thanks to MElkmeshi for reporting the existing-table collision in Activitylog #13 and Media Library #20.
+
+## 0.1.4 - 2026-12-03
+
+- Accept Laravel Rust releases from 0.1.0 up to, but not including, 1.0 instead of restricting applications to one 0.x minor series.
+- Verify the provider lifecycle on Laravel Rust 0.1.0 and 0.1.5.
+- Update the yanked pin-project-lite lockfile dependency.
 
 ## 0.1.3 - Unreleased
 
