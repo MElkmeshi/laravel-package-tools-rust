@@ -14,6 +14,12 @@ type Boot = Box<
     dyn Fn(Container) -> Pin<Box<dyn Future<Output = laravel::Result<()>> + Send>> + Send + Sync,
 >;
 
+enum Registration {
+    Hook(Register),
+    #[cfg(feature = "database")]
+    Migrations(laravel::db::Migrations),
+}
+
 /// A package definition that is itself a native service provider.
 ///
 /// Hooks accumulate in declaration order within each lifecycle phase. Application
@@ -22,8 +28,10 @@ type Boot = Box<
 pub struct Package {
     name: &'static str,
     configure: Vec<Configure>,
-    register: Vec<Register>,
+    register: Vec<Registration>,
     boot: Vec<Boot>,
+    #[cfg(feature = "database")]
+    skip_migrations: bool,
 }
 
 impl Package {
@@ -34,6 +42,8 @@ impl Package {
             configure: Vec::new(),
             register: Vec::new(),
             boot: Vec::new(),
+            #[cfg(feature = "database")]
+            skip_migrations: false,
         }
     }
 
@@ -71,10 +81,19 @@ impl Package {
     /// `println!("cargo:rerun-if-changed=migrations");` to `build.rs`, using the
     /// same directory as the macro, so Cargo notices added or renamed migrations.
     #[cfg(feature = "database")]
-    pub fn migrations(self, migrations: laravel::db::Migrations) -> Self {
-        self.register(move |app| {
-            app.migrations().add(migrations.clone());
-        })
+    pub fn migrations(mut self, migrations: laravel::db::Migrations) -> Self {
+        self.register.push(Registration::Migrations(migrations));
+        self
+    }
+
+    /// Skip all migrations added through [`Self::migrations`], including future additions.
+    ///
+    /// Other providers and application migrations are unaffected. The application must
+    /// supply any missing schema. This works before or after calling [`Self::migrations`].
+    #[cfg(feature = "database")]
+    pub fn without_migrations(mut self) -> Self {
+        self.skip_migrations = true;
+        self
     }
 
     /// Register namespaced views, preferably embedded with `laravel::embed!`.
@@ -98,7 +117,7 @@ impl Package {
 
     /// Add native service bindings or configure any registrar subsystem.
     pub fn register(mut self, register: impl Fn(&mut Registrar) + Send + Sync + 'static) -> Self {
-        self.register.push(Box::new(register));
+        self.register.push(Registration::Hook(Box::new(register)));
         self
     }
 
@@ -126,7 +145,15 @@ impl ServiceProvider for Package {
 
     fn register(&self, app: &mut Registrar) {
         for register in &self.register {
-            register(app);
+            match register {
+                Registration::Hook(hook) => hook(app),
+                #[cfg(feature = "database")]
+                Registration::Migrations(migrations) => {
+                    if !self.skip_migrations {
+                        app.migrations().add(migrations.clone());
+                    }
+                }
+            }
         }
     }
 

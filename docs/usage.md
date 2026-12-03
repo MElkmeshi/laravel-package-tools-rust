@@ -107,6 +107,35 @@ let provider = Package::new("my-package").command::<Greet>();
 - The operator runs the application's `migrate` command explicitly.
 - Migration names must be unique across all packages and the application.
 
+### Letting the application own the schema
+
+Return `Package` from your package's provider function so applications can opt out:
+
+```rust
+# #[cfg(feature = "database")]
+# {
+use spatie_package_tools::Package;
+
+fn service_provider() -> Package {
+    Package::new("my-package")
+}
+
+let provider = service_provider().without_migrations();
+# let _ = provider;
+# }
+```
+
+With the `database` feature enabled, `.without_migrations()` skips all sets added through
+`.migrations(...)`, including future bundled migrations. It works before or after those calls.
+Configuration, services, commands, views and boot hooks still register. Other providers and
+application migrations are unaffected. Migrations registered manually inside `.register(...)`
+remain the responsibility of that hook; use `.migrations(...)` for bundled migrations.
+
+Auto-registration stays enabled by default. Unlike PHP's published migration files, Rust
+migrations are embedded in the crate. An application keeping an existing database can skip
+the bundled migrations and manage its schema itself. The application must supply any missing
+tables and columns; opting out does not validate or upgrade an existing schema.
+
 Add a directory watch to the **package's** `build.rs`, using the same path you pass to `migrations!`:
 
 ```rust

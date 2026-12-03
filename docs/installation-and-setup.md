@@ -10,11 +10,11 @@ weight: 3
 ```toml
 [dependencies]
 laravel = { package = "laravel-rust", version = ">=0.1.0, <1.0", default-features = false }
-spatie-laravel-package-tools = ">=0.1.4, <1.0"
+spatie-laravel-package-tools = ">=0.1.5, <1.0"
 ```
 
 - The default features do not select a database driver.
-- Enable `database` for `.migrations(...)`. The application must select a native database driver on its `laravel` dependency.
+- Enable `database` for `.migrations(...)` and `.without_migrations()`. The application must select a native database driver on its `laravel` dependency.
 - Enable `sqlite` to select the native SQLite driver and migration support together.
 - Register providers explicitly with `Application::configure().with_providers(...)`.
 

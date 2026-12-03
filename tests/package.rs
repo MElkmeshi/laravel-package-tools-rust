@@ -313,6 +313,11 @@ async fn it_runs_install_steps_only_on_command_and_stops_on_error() {
 }
 
 #[cfg(feature = "database")]
+fn package_migrations() -> laravel::db::Migrations {
+    laravel::db::migrations!("tests/migrations")
+}
+
+#[cfg(feature = "database")]
 #[tokio::test]
 async fn it_runs_embedded_migrations_only_when_requested_and_only_once() -> laravel::Result<()> {
     let directory = tempfile::tempdir()?;
@@ -330,9 +335,7 @@ async fn it_runs_embedded_migrations_only_when_requested_and_only_once() -> lara
             );
         })
         .with_providers(|providers| {
-            providers.add(
-                Package::new("database").migrations(laravel::db::migrations!("tests/migrations")),
-            );
+            providers.add(Package::new("database").migrations(package_migrations()));
         })
         .create();
     app.scope(async || {
@@ -357,5 +360,63 @@ async fn it_runs_embedded_migrations_only_when_requested_and_only_once() -> lara
     })
     .await?;
     app.command("migrate --force").await.assert_successful();
+    Ok(())
+}
+
+#[cfg(feature = "database")]
+#[tokio::test]
+async fn it_skips_only_the_selected_packages_migrations_in_either_builder_order()
+-> laravel::Result<()> {
+    for skip_first in [false, true] {
+        let mut package = Package::new("skipped")
+            .config_defaults(Options("still registered"))
+            .command::<Inspect>()
+            .register(|app| {
+                app.instance(Service(app.config().section::<Options>().0));
+            });
+        if skip_first {
+            package = package.without_migrations();
+        }
+        package = package
+            .migrations(package_migrations())
+            .migrations(package_migrations());
+        if !skip_first {
+            package = package.without_migrations();
+        }
+        let app = Application::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_env("DB_CONNECTION", "sqlite")
+            .with_env("DATABASE_URL", "sqlite::memory:")
+            .with_providers(|providers| {
+                providers.add(package);
+                providers.add(Package::new("other").migrations(package_migrations()));
+            })
+            .with_migrations(laravel::db::migrations!("tests/application_migrations"))
+            .create();
+        app.command("package:inspect")
+            .await
+            .assert_successful()
+            .assert_output_contains("still registered");
+        app.command("migrate --force --no-interaction")
+            .await
+            .assert_successful();
+        app.scope(async || {
+            assert!(
+                laravel::db::connection("sqlite")?
+                    .schema()
+                    .has_table("package_records")
+                    .await?
+            );
+            assert!(
+                laravel::db::connection("sqlite")?
+                    .schema()
+                    .has_table("application_records")
+                    .await?
+            );
+            assert_eq!(laravel::db::table("migrations").count().await?, 2);
+            Ok::<_, laravel::Error>(())
+        })
+        .await?;
+    }
     Ok(())
 }
