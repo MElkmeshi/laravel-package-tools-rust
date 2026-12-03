@@ -2,6 +2,12 @@
 
 All notable changes to `spatie-laravel-package-tools` will be documented in this file.
 
+## 0.1.5 - Unreleased
+
+- Add `Package::without_migrations()` to skip this package's bundled migrations without disabling its other registrations or changing public configuration structs.
+- Preserve auto-registration by default and registration hook order. Applications opting out own all required schema, including future changes.
+- Thanks to MElkmeshi for reporting the existing-table collision in Activitylog #13 and Media Library #20.
+
 ## 0.1.3 - Unreleased
 
 - Allow Laravel Rust 0.1.4 and subsequent compatible patches, including its native CSP nonce APIs.
